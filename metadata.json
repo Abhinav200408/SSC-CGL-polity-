@@ -1,0 +1,6 @@
+{
+  "name": "Smarana — SSC CGL GK/GS Learning Platform",
+  "description": "An intelligent spaced-repetition and active-recall learning management system built for SSC CGL General Knowledge and General Studies preparation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

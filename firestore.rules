@@ -1,0 +1,193 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidWorkspace(data, userId) {
+      return data.keys().hasAll(['ownerId', 'theme', 'streakDays', 'lastActiveDate', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId',
+          'displayName',
+          'theme',
+          'streakDays',
+          'lastActiveDate',
+          'lastChapterId',
+          'lastStage',
+          'learningMinutesTarget',
+          'revisionCardsTarget',
+          'questionsTarget',
+          'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId.size() <= 128
+        && data.theme is string && (data.theme == 'light' || data.theme == 'dark')
+        && data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 36500
+        && data.lastActiveDate is string && data.lastActiveDate.size() <= 20
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        && (!('lastChapterId' in data) || (data.lastChapterId is string && data.lastChapterId.size() <= 128))
+        && (!('lastStage' in data) || (data.lastStage is int && data.lastStage >= 1 && data.lastStage <= 8))
+        && (!('learningMinutesTarget' in data) || (data.learningMinutesTarget is int && data.learningMinutesTarget >= 5 && data.learningMinutesTarget <= 720))
+        && (!('revisionCardsTarget' in data) || (data.revisionCardsTarget is int && data.revisionCardsTarget >= 1 && data.revisionCardsTarget <= 500))
+        && (!('questionsTarget' in data) || (data.questionsTarget is int && data.questionsTarget >= 1 && data.questionsTarget <= 500))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidUserRecord(data, userId, expectedKind) {
+      return data.keys().hasAll(['ownerId', 'kind', 'payload', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'kind', 'payload', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId.size() <= 128
+        && data.kind is string && data.kind == expectedKind
+        && data.payload is map
+        && data.updatedAt == request.time;
+    }
+
+    // Connection health document (read-only check; returns not-found cleanly)
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow create: if isValidId(userId) && isOwner(userId) && isValidWorkspace(incoming(), userId);
+      allow update: if isValidId(userId) && isOwner(userId)
+        && isValidWorkspace(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'theme',
+          'streakDays',
+          'lastActiveDate',
+          'lastChapterId',
+          'lastStage',
+          'learningMinutesTarget',
+          'revisionCardsTarget',
+          'questionsTarget',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /subjects/{subjectId} {
+        allow get: if isValidId(userId) && isValidId(subjectId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(subjectId) && isOwner(userId) && isValidUserRecord(incoming(), userId, 'subject');
+        allow update: if isValidId(userId) && isValidId(subjectId) && isOwner(userId)
+          && isValidUserRecord(incoming(), userId, 'subject')
+          && incoming().ownerId == existing().ownerId
+          && incoming().kind == existing().kind
+          && incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(subjectId) && isOwner(userId);
+      }
+
+      match /chapters/{chapterId} {
+        allow get: if isValidId(userId) && isValidId(chapterId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(chapterId) && isOwner(userId) && isValidUserRecord(incoming(), userId, 'chapter');
+        allow update: if isValidId(userId) && isValidId(chapterId) && isOwner(userId)
+          && isValidUserRecord(incoming(), userId, 'chapter')
+          && incoming().ownerId == existing().ownerId
+          && incoming().kind == existing().kind
+          && incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(chapterId) && isOwner(userId);
+      }
+
+      match /mastery/{chapterId} {
+        allow get: if isValidId(userId) && isValidId(chapterId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(chapterId) && isOwner(userId) && isValidUserRecord(incoming(), userId, 'mastery');
+        allow update: if isValidId(userId) && isValidId(chapterId) && isOwner(userId)
+          && isValidUserRecord(incoming(), userId, 'mastery')
+          && incoming().ownerId == existing().ownerId
+          && incoming().kind == existing().kind
+          && incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(chapterId) && isOwner(userId);
+      }
+
+      match /flashcards/{cardId} {
+        allow get: if isValidId(userId) && isValidId(cardId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(cardId) && isOwner(userId) && isValidUserRecord(incoming(), userId, 'flashcard');
+        allow update: if isValidId(userId) && isValidId(cardId) && isOwner(userId)
+          && isValidUserRecord(incoming(), userId, 'flashcard')
+          && incoming().ownerId == existing().ownerId
+          && incoming().kind == existing().kind
+          && incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(cardId) && isOwner(userId);
+      }
+
+      match /wrongAnswers/{entryId} {
+        allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(entryId) && isOwner(userId) && isValidUserRecord(incoming(), userId, 'wrong_answer');
+        allow update: if isValidId(userId) && isValidId(entryId) && isOwner(userId)
+          && isValidUserRecord(incoming(), userId, 'wrong_answer')
+          && incoming().ownerId == existing().ownerId
+          && incoming().kind == existing().kind
+          && incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+      }
+
+      match /examAttempts/{attemptId} {
+        allow get: if isValidId(userId) && isValidId(attemptId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(attemptId) && isOwner(userId) && isValidUserRecord(incoming(), userId, 'exam_attempt');
+        allow update: if isValidId(userId) && isValidId(attemptId) && isOwner(userId)
+          && isValidUserRecord(incoming(), userId, 'exam_attempt')
+          && incoming().ownerId == existing().ownerId
+          && incoming().kind == existing().kind
+          && incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(attemptId) && isOwner(userId);
+      }
+
+      match /timeLogs/{logId} {
+        allow get: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(logId) && isOwner(userId) && isValidUserRecord(incoming(), userId, 'time_log');
+        allow update: if isValidId(userId) && isValidId(logId) && isOwner(userId)
+          && isValidUserRecord(incoming(), userId, 'time_log')
+          && incoming().ownerId == existing().ownerId
+          && incoming().kind == existing().kind
+          && incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+      }
+
+      match /feynman/{chapterId} {
+        allow get: if isValidId(userId) && isValidId(chapterId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(chapterId) && isOwner(userId) && isValidUserRecord(incoming(), userId, 'feynman');
+        allow update: if isValidId(userId) && isValidId(chapterId) && isOwner(userId)
+          && isValidUserRecord(incoming(), userId, 'feynman')
+          && incoming().ownerId == existing().ownerId
+          && incoming().kind == existing().kind
+          && incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(chapterId) && isOwner(userId);
+      }
+    }
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "User Workspace",
+      "description": "Private user profile, daily learning goals, theme preference, and active session metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "streakDays": { "type": "integer" },
+        "lastActiveDate": { "type": "string", "maxLength": 20 },
+        "lastChapterId": { "type": "string", "maxLength": 128 },
+        "lastStage": { "type": "integer" },
+        "learningMinutesTarget": { "type": "integer" },
+        "revisionCardsTarget": { "type": "integer" },
+        "questionsTarget": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "theme", "streakDays", "lastActiveDate", "updatedAt"]
+    },
+    "UserRecord": {
+      "title": "User Learning Record",
+      "description": "Scoped document representing a subject, chapter, flashcard, mastery profile, wrong answer, exam attempt, time log, or Feynman note owned by the user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["subject", "chapter", "flashcard", "mastery", "wrong_answer", "exam_attempt", "time_log", "feynman"] },
+        "payload": { "type": "object", "description": "Structured entity payload stored as native Firestore map." },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "kind", "payload", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Private workspace settings and goals for a single authenticated learner."
+    },
+    "/users/{userId}/subjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/UserRecord" },
+      "description": "Learner subjects and custom syllabus categories."
+    },
+    "/users/{userId}/chapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/UserRecord" },
+      "description": "Learner chapters including chunks, visuals, memory aids, and questions."
+    },
+    "/users/{userId}/mastery/{chapterId}": {
+      "schema": { "$ref": "#/entities/UserRecord" },
+      "description": "Per-topic adaptive mastery profiles."
+    },
+    "/users/{userId}/flashcards/{cardId}": {
+      "schema": { "$ref": "#/entities/UserRecord" },
+      "description": "Spaced repetition flashcards and scheduling state."
+    },
+    "/users/{userId}/wrongAnswers/{entryId}": {
+      "schema": { "$ref": "#/entities/UserRecord" },
+      "description": "Wrong answer notebook entries and recurring weakness tracking."
+    },
+    "/users/{userId}/examAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/UserRecord" },
+      "description": "Completed SSC CGL examination mode test attempts."
+    },
+    "/users/{userId}/timeLogs/{logId}": {
+      "schema": { "$ref": "#/entities/UserRecord" },
+      "description": "Categorized study time logs (reading, retrieving, revising, testing)."
+    },
+    "/users/{userId}/feynman/{chapterId}": {
+      "schema": { "$ref": "#/entities/UserRecord" },
+      "description": "Student Feynman explanations and rubric check-offs."
+    }
+  }
+}
